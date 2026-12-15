@@ -24,7 +24,12 @@
   .card h2 { font-size: 17px; margin: 0; }
   .meta { color: var(--muted); font-size: 14px; }
   .review { font-size: 14px; margin: 0; flex: 1; }
-  .msg { padding: 40px 20px; color: var(--muted); text-align: center; grid-column: 1 / -1; }
+  .msg { padding: 40px 20px; color: var(--muted); text-align: center; grid-column: 1 / -1; white-space: pre-line; }
+  .code { font-size: 96px; letter-spacing: 12px; color: var(--accent); font-weight: 700; display: block; margin: 16px 0; }
+  .tv { font-size: 22px; }
+  .tv main { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 28px; padding: 8px 48px 48px; }
+  .tv header { padding: 24px 48px; }
+  .tv button:focus { outline: 4px solid var(--accent); outline-offset: 3px; }
   @media (min-width: 1600px) { body { font-size: 20px; } main { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); } }
 </style>
 </head>
@@ -56,7 +61,7 @@ function render() {
   list.replaceChildren(...shown.map((i) => {
     const year = i.year ? (i.type === 'series' ? ` · с ${i.year}` : ` · ${i.year}`) : '';
     const rating = i.tmdb_rating != null ? ` · TMDB ${i.tmdb_rating}` : '';
-    const del = el('button', { textContent: '🗑 Посмотрели — удалить', onclick: () => remove(i) });
+    const del = el('button', { textContent: '🗑 Посмотрели — удалить', onclick: (e) => remove(i, e.currentTarget) });
     return el('article', { className: 'card' },
       i.poster_url ? el('img', { src: i.poster_url, alt: '', loading: 'lazy' }) : el('div', { className: 'noimg' }),
       el('div', { className: 'body' },
@@ -66,8 +71,9 @@ function render() {
         del));
   }));
 }
-async function remove(item) {
-  if (!confirm(`Удалить «${item.title}»?`)) return;
+// Second press confirms: works the same with a mouse, a finger and a TV remote.
+async function remove(item, button) {
+  if (!button.dataset.armed) { button.dataset.armed = '1'; button.textContent = 'Нажмите ещё раз — удалить'; return; }
   const { error, count } = await db.from('items').delete({ count: 'exact' }).eq('id', item.id);
   if (error || !count) return alert('Удалить может только автор карточки или владелец семьи');
   items = items.filter((i) => i.id !== item.id); render();
@@ -80,17 +86,60 @@ document.getElementById('filters').addEventListener('click', (e) => {
 });
 
 // The bot's /web command links here with a one-time token; the session then stays in this browser.
+const tv = new URLSearchParams(location.search).has('tv');
+if (tv) document.body.classList.add('tv');
+
+// TV remote: arrows move focus to the nearest button in that direction.
+const dirs = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+document.addEventListener('keydown', (e) => {
+  const d = dirs[e.key]; if (!d) return;
+  const from = document.activeElement?.closest('button') ?? null;
+  const all = [...document.querySelectorAll('button')];
+  if (!from) { all[0]?.focus(); e.preventDefault(); return; }
+  const c = (el) => { const r = el.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+  const [x, y] = c(from);
+  let best = null, bestScore = Infinity;
+  for (const el of all) {
+    if (el === from) continue;
+    const [ex, ey] = c(el), dx = ex - x, dy = ey - y;
+    const along = dx * d[0] + dy * d[1], across = Math.abs(dx * d[1] + dy * d[0]);
+    if (along <= 1) continue;
+    const score = along + across * 3;
+    if (score < bestScore) { bestScore = score; best = el; }
+  }
+  if (best) { best.focus(); best.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); e.preventDefault(); }
+});
+
+// TV sign-in: show a code; once "/tv <code>" is sent to the bot, the TV receives a one-time token.
+async function pairTv() {
+  const { data, error } = await db.rpc('tv_start');
+  if (error || !data?.[0]) return show('Не удалось получить код. Перезапустите приложение.');
+  const { code, secret } = data[0];
+  list.replaceChildren(el('p', { className: 'msg' }, 'Отправьте боту в Telegram:', el('span', { className: 'code', textContent: `/tv ${code}` }), 'Код действует 15 минут.'));
+  const started = Date.now();
+  while (Date.now() - started < 15 * 60_000) {
+    await new Promise((r) => setTimeout(r, 3000));
+    const { data: token } = await db.rpc('tv_claim', { p_secret: secret });
+    if (token) return token;
+  }
+  return pairTv();
+}
+
 const login = new URLSearchParams(location.hash.slice(1)).get('login');
 if (login) {
   history.replaceState(null, '', location.pathname);
   const { error } = await db.auth.verifyOtp({ token_hash: login, type: 'magiclink' });
   if (error) show('Ссылка устарела. Отправьте боту /web ещё раз.');
 }
-const { data: { session } } = await db.auth.getSession();
+let { data: { session } } = await db.auth.getSession();
+if (!session && tv) {
+  const { data: d } = await db.auth.verifyOtp({ token_hash: await pairTv(), type: 'magiclink' });
+  session = d.session;
+}
 if (!session) show('Чтобы войти, отправьте боту команду /web и откройте ссылку.');
 else {
   const { data, error } = await db.from('items').select('*').order('created_at', { ascending: false });
-  if (error) show('Не удалось загрузить карточки'); else { items = data; render(); }
+  if (error) show('Не удалось загрузить карточки'); else { items = data; render(); if (tv) document.querySelector('main button')?.focus(); }
 }
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 </script>
