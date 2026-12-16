@@ -2,6 +2,7 @@
   "name": "MyLifeBox",
   "short_name": "MyLifeBox",
   "start_url": "./",
+  "share_target": { "action": "./", "method": "GET", "params": { "title": "share_title", "text": "share_text", "url": "share_url" } },
   "display": "standalone",
   "background_color": "#16181d",
   "theme_color": "#16181d",
