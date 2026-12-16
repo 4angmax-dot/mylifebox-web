@@ -94,7 +94,7 @@ const db = createClient(window.MLB_CONFIG.url, window.MLB_CONFIG.key);
 const list = document.getElementById('list');
 const types = { movie: 'Фильм', series: 'Сериал', product: 'Товар', book: 'Книга', game: 'Игра', place: 'Место', other: 'Другое' };
 // author: who added the card, shown on family cards.
-const columns = '*, author:author_id(display_name), likes:item_likes(profile_id), gift:gift_reservations(profile_id)';
+const columns = '*, author:author_id(display_name), likes:item_likes(profile_id)';
 const photoUrls = new Map();
 // ponytail: signed photo links live 1 h; dropping the cache every 50 min makes the next render fetch fresh ones.
 setInterval(() => photoUrls.clear(), 50 * 60_000);
@@ -140,7 +140,6 @@ function render() {
         ...(i.status === 'archived' ? [el('button', { textContent: 'Восстановить', onclick: () => changeStatus(i, 'want') })] : []),
         ...(!tv && i.status !== 'archived' ? [el('button', { textContent: 'Изменить', onclick: () => openEditor(i) })] : []),
         ...(i.status !== 'archived' ? [el('button', { textContent: `${liked ? '❤️' : '🤍'} ${i.likes?.length || 0}`, 'ariaLabel': liked ? 'Убрать из избранного' : 'Хочу посмотреть или купить', onclick: () => toggleFavorite(i) })] : []),
-        ...(!tv && i.type === 'product' && i.visibility === 'family' && i.status !== 'archived' && i.author_id !== session?.user.id ? [el('button', { textContent: i.gift ? (i.gift.profile_id === session.user.id ? '🎁 Отменить бронь' : '🎁 Уже забронировано') : '🎁 Забронировать подарок', disabled: !!i.gift && i.gift.profile_id !== session.user.id, onclick: () => toggleGift(i) })] : []),
         del));
     article.dataset.kind = i.type;
     return article;
@@ -228,13 +227,6 @@ async function toggleFavorite(item) {
   if (error) return alert('Не удалось сохранить отметку. Попробуйте ещё раз.');
   item.likes = liked ? item.likes.filter((like) => like.profile_id !== session.user.id) : [...(item.likes ?? []), { profile_id: session.user.id }];
   render();
-}
-async function toggleGift(item) {
-  const query = item.gift ? db.from('gift_reservations').delete().eq('item_id', item.id).eq('profile_id', session.user.id)
-    : db.from('gift_reservations').insert({ item_id: item.id, profile_id: session.user.id });
-  const { error } = await query;
-  if (error) return alert('Не удалось изменить бронь. Возможно, кто-то уже выбрал этот подарок.');
-  item.gift = item.gift ? null : { profile_id: session.user.id }; render();
 }
 
 // The bot's /web command links here with a one-time token; the session then stays in this browser.
