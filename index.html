@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MyLifeBox</title>
+<title>Shelfbox</title>
 <meta name="theme-color" content="#16181d">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
@@ -60,7 +60,7 @@
 </head>
 <body>
 <header>
-  <h1>MyLifeBox</h1>
+  <h1>Shelfbox</h1>
   <button id="add" type="button">＋ Добавить</button>
   <button id="surprise" type="button">🎲 Что посмотрим?</button>
   <input id="search" type="search" placeholder="Поиск" aria-label="Поиск по названию">
@@ -88,9 +88,14 @@
   <div><button type="submit">Сохранить</button> <button type="button" id="cancel-edit">Отмена</button></div>
 </form></dialog>
 <script src="config.js"></script>
+<script>
+// Without internet the app code cannot load: say so and retry instead of hanging on «Загрузка…».
+setTimeout(() => { if (!window.mlbReady) { document.getElementById('list').innerHTML = '<p class="msg">Нет связи. Пробую снова…</p>'; setTimeout(() => location.reload(), 10000); } }, 10000);
+</script>
 <script type="module">
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 const db = createClient(window.MLB_CONFIG.url, window.MLB_CONFIG.key);
+window.mlbReady = true;
 const list = document.getElementById('list');
 const types = { movie: 'Фильм', series: 'Сериал', product: 'Товар', book: 'Книга', game: 'Игра', place: 'Место', other: 'Другое' };
 // author: who added the card, shown on family cards.
