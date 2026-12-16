@@ -53,20 +53,21 @@
   /* TV: a shelf of posters, 6 per row, so the remote jumps between cards instead of scrolling inside one. */
   .tv { font-size: 15px; }
   :root:has(body.tv) { scroll-padding: 70px 0 24px; } /* keep the focused card clear of the sticky header */
-  .tv header { padding: 12px 32px; gap: 8px; box-shadow: none; }
+  .tv header { padding: 10px 32px; gap: 8px; box-shadow: none; }
   .tv h1 { font-size: 20px; }
   .tv header > button, .tv nav button { padding: 6px 12px; font-size: 14px; }
   .tv main { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 16px; padding: 8px 32px 32px; }
   .tv .card { box-shadow: none; transition: transform .15s ease; }
   .tv .card:focus-within { outline: 3px solid var(--accent); outline-offset: 3px; transform: scale(1.05); z-index: 1; }
   .tv .card:hover img { transform: none; }
-  .tv .card .body { padding: 8px; gap: 6px; flex-direction: row; flex-wrap: wrap; align-content: flex-start; }
+  .tv .card img, .tv .card .noimg { aspect-ratio: 3 / 4; }
+  .tv .card .body { padding: 6px 7px 7px; gap: 4px; flex-direction: row; flex-wrap: wrap; align-content: flex-start; }
   .tv .card .body > :not(button) { flex-basis: 100%; }
   .tv .card .review, .tv .card .body a { display: none; }
-  .tv .card h2 { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .tv .meta { font-size: 11px; }
-  .tv .card button { flex: 0 0 auto; padding: 5px 6px; font-size: 12px; border-radius: 8px; white-space: nowrap; }
-  .tv .card .body > button:last-child { flex: 1; }
+  .tv .card h2 { font-size: 13px; line-height: 1.2; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .tv .meta { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tv .card button { flex: 0 0 auto; padding: 4px 6px; font-size: 11px; border-radius: 8px; white-space: nowrap; }
+  .tv .card .body > button:last-child { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .tv button:focus { outline: 3px solid var(--accent); outline-offset: 1px; }
   @media (min-width: 1600px) { body { font-size: 20px; } main { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); } }
 </style>
@@ -123,7 +124,7 @@ const show = (text) => { list.innerHTML = ''; const p = document.createElement('
 function el(tag, props = {}, ...children) { const e = Object.assign(document.createElement(tag), props); e.append(...children); return e; }
 
 function render() {
-  const visible = items.filter((i) => !tv || (i.visibility === 'family' && ['movie', 'series'].includes(i.type)));
+  const visible = items.filter((i) => !tv || ['movie', 'series'].includes(i.type));
   const active = visible.filter((i) => i.status !== 'archived');
   for (const b of document.querySelectorAll('#filters button')) {
     const t = b.dataset.type;
@@ -132,12 +133,12 @@ function render() {
     if (b.hidden && t === filter) { filter = ''; document.querySelector('#filters [data-type=""]').setAttribute('aria-pressed', 'true'); b.setAttribute('aria-pressed', 'false'); }
   }
   const query = document.getElementById('search').value.trim().toLocaleLowerCase();
-  const shown = items.filter((i) => (!randomPick || randomPick.includes(i.id)) && [i.title, i.original_title, i.details?.note, i.details?.source_url].some((value) => value?.toLocaleLowerCase().includes(query)) && (filter === 'archive' ? i.status === 'archived' : i.status !== 'archived') && (!tv || (i.visibility === 'family' && ['movie', 'series'].includes(i.type))) && (!filter || filter === 'archive' || (filter === 'favorites' ? i.likes?.some((like) => like.profile_id === session?.user.id) : filter === 'other' ? !['movie', 'series', 'product', 'book', 'game', 'place'].includes(i.type) : i.type === filter)));
+  const shown = items.filter((i) => (!randomPick || randomPick.includes(i.id)) && [i.title, i.original_title, i.details?.note, i.details?.source_url].some((value) => value?.toLocaleLowerCase().includes(query)) && (filter === 'archive' ? i.status === 'archived' : i.status !== 'archived') && (!tv || ['movie', 'series'].includes(i.type)) && (!filter || filter === 'archive' || (filter === 'favorites' ? i.likes?.some((like) => like.profile_id === session?.user.id) : filter === 'other' ? !['movie', 'series', 'product', 'book', 'game', 'place'].includes(i.type) : i.type === filter)));
   if (!shown.length) return show(items.length ? 'Здесь пусто' : 'Пока нет карточек. Пришлите боту фото или название.');
   list.replaceChildren(...shown.map((i) => {
     const year = i.year ? (i.type === 'series' ? ` · с ${i.year}` : ` · ${i.year}`) : '';
     const rating = i.tmdb_rating != null ? ` · TMDB ${Math.round(i.tmdb_rating * 10) / 10}` : '';
-    const author = i.visibility === 'family' && i.author_id !== session?.user.id && i.author?.display_name ? ` · добавил(а) ${i.author.display_name}` : '';
+    const author = i.author_id !== session?.user.id && i.author?.display_name ? ` · добавил(а) ${i.author.display_name}` : '';
     const del = el('button', { textContent: i.status === 'archived' ? 'Удалить навсегда' : i.type === 'product' ? '📦 Купили — в архив' : ['movie', 'series'].includes(i.type) ? (tv ? '✓ Смотрели' : '📦 Посмотрели — в архив') : '📦 В архив', onclick: (e) => remove(i, e.currentTarget) });
     const picture = i.poster_url ? el('img', { src: i.poster_url, alt: '', loading: 'lazy' }) : i.photo_path ? el('img', { alt: '', loading: 'lazy' }) : el('div', { className: 'noimg' });
     if (!i.poster_url && i.photo_path) {
@@ -189,7 +190,7 @@ document.getElementById('filters').addEventListener('click', (e) => {
 });
 document.getElementById('search').addEventListener('input', render);
 document.getElementById('surprise').addEventListener('click', () => {
-  const choices = items.filter((item) => item.status !== 'archived' && item.visibility === 'family' && ['movie', 'series'].includes(item.type));
+  const choices = items.filter((item) => item.status !== 'archived' && ['movie', 'series'].includes(item.type));
   if (!choices.length) return alert('Добавьте в семейный список фильм или сериал.');
   randomPick = choices.map((item) => item.id).sort(() => Math.random() - 0.5).slice(0, 3);
   filter = ''; document.getElementById('search').value = '';
@@ -315,7 +316,7 @@ if (!session && tv) {
 }
 if (!session) show('Чтобы войти, отправьте боту команду /web и откройте ссылку.');
 else {
-  const itemQuery = () => { let query = db.from('items').select(columns).order('created_at', { ascending: false }); return tv ? query.eq('visibility', 'family').in('type', ['movie', 'series']).neq('status', 'archived') : query; };
+  const itemQuery = () => { let query = db.from('items').select(columns).order('created_at', { ascending: false }); return tv ? query.in('type', ['movie', 'series']).neq('status', 'archived') : query; };
   const { data, error } = await itemQuery();
   if (error) show('Не удалось загрузить карточки'); else { items = data; render(); if (tv) document.querySelector('main button')?.focus(); }
   setInterval(async () => {
