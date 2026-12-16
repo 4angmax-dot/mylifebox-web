@@ -56,9 +56,12 @@
   .tv header { padding: 10px 32px; gap: 8px; box-shadow: none; }
   .tv h1 { font-size: 20px; }
   .tv header > button, .tv nav button { padding: 6px 12px; font-size: 14px; }
-  .tv main { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 16px; padding: 8px 32px 32px; }
+  .tv main { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 14px; padding: 8px 32px 32px; }
+  .tv main .msg { grid-column: 1 / -1; margin: 0; padding: 4px 0; }
   .tv .card { box-shadow: none; transition: transform .15s ease; }
-  .tv .card:focus-within { outline: 3px solid var(--accent); outline-offset: 3px; transform: scale(1.05); z-index: 1; }
+  .tv { --neon: #35f0ff; }
+  .tv .card:focus { outline: none; box-shadow: 0 0 0 2px var(--neon), 0 0 20px rgba(53, 240, 255, .55); transform: scale(1.06); z-index: 1; }
+  .tv .card:focus-within:not(:focus) { box-shadow: 0 0 0 1px rgba(53, 240, 255, .5); }
   .tv .card:hover img { transform: none; }
   .tv .card img, .tv .card .noimg { aspect-ratio: 3 / 4; }
   .tv .card .body { padding: 6px 7px 7px; gap: 4px; flex-direction: row; flex-wrap: wrap; align-content: flex-start; }
@@ -68,7 +71,7 @@
   .tv .meta { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tv .card button { flex: 0 0 auto; padding: 4px 6px; font-size: 11px; border-radius: 8px; white-space: nowrap; }
   .tv .card .body > button:last-child { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-  .tv button:focus { outline: 3px solid var(--accent); outline-offset: 1px; }
+  .tv button:focus { outline: 2px solid var(--neon); outline-offset: 1px; box-shadow: 0 0 12px rgba(53, 240, 255, .6); }
   @media (min-width: 1600px) { body { font-size: 20px; } main { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); } }
 </style>
 </head>
@@ -92,6 +95,14 @@
   </nav>
   <button id="theme" type="button">☀️ Светлая тема</button>
 </header>
+<script>
+if (new URLSearchParams(location.search).has('tv')) {
+  document.body.classList.add('tv');
+  document.getElementById('search').hidden = true;
+  document.getElementById('add').hidden = true;
+  document.querySelectorAll('[data-type="product"], [data-type="book"], [data-type="game"], [data-type="place"], [data-type="other"], [data-type="archive"]').forEach((button) => button.remove());
+}
+</script>
 <main id="list"><p class="msg">Загрузка…</p></main>
 <dialog id="editor"><form id="editor-form">
   <h2 id="editor-title">Добавить</h2>
@@ -135,7 +146,7 @@ function render() {
   const query = document.getElementById('search').value.trim().toLocaleLowerCase();
   const shown = items.filter((i) => (!randomPick || randomPick.includes(i.id)) && [i.title, i.original_title, i.details?.note, i.details?.source_url].some((value) => value?.toLocaleLowerCase().includes(query)) && (filter === 'archive' ? i.status === 'archived' : i.status !== 'archived') && (!tv || ['movie', 'series'].includes(i.type)) && (!filter || filter === 'archive' || (filter === 'favorites' ? i.likes?.some((like) => like.profile_id === session?.user.id) : filter === 'other' ? !['movie', 'series', 'product', 'book', 'game', 'place'].includes(i.type) : i.type === filter)));
   if (!shown.length) return show(items.length ? 'Здесь пусто' : 'Пока нет карточек. Пришлите боту фото или название.');
-  list.replaceChildren(...shown.map((i) => {
+  list.replaceChildren(...(randomPick ? [el('p', { className: 'msg', textContent: '🎲 Случайный выбор. «Все» — вернуть весь список' })] : []), ...shown.map((i) => {
     const year = i.year ? (i.type === 'series' ? ` · с ${i.year}` : ` · ${i.year}`) : '';
     const rating = i.tmdb_rating != null ? ` · TMDB ${Math.round(i.tmdb_rating * 10) / 10}` : '';
     const author = i.author_id !== session?.user.id && i.author?.display_name ? ` · добавил(а) ${i.author.display_name}` : '';
@@ -161,6 +172,7 @@ function render() {
         ...(i.status !== 'archived' ? [el('button', { textContent: `${liked ? '❤️' : '🤍'} ${i.likes?.length || 0}`, 'ariaLabel': liked ? 'Убрать из избранного' : 'Хочу посмотреть или купить', onclick: () => toggleFavorite(i) })] : []),
         del));
     article.dataset.kind = i.type;
+    if (tv) article.tabIndex = 0;
     return article;
   }));
 }
@@ -195,7 +207,7 @@ document.getElementById('surprise').addEventListener('click', () => {
   randomPick = choices.map((item) => item.id).sort(() => Math.random() - 0.5).slice(0, 3);
   filter = ''; document.getElementById('search').value = '';
   document.querySelectorAll('#filters button').forEach((b) => b.setAttribute('aria-pressed', 'false'));
-  render();
+  render(); if (tv) document.querySelector('main .card')?.focus();
 });
 const editor = document.getElementById('editor'), form = document.getElementById('editor-form');
 function openEditor(item = null, shared = {}) {
@@ -250,12 +262,6 @@ async function toggleFavorite(item) {
 
 // The bot's /web command links here with a one-time token; the session then stays in this browser.
 const tv = new URLSearchParams(location.search).has('tv');
-if (tv) {
-  document.body.classList.add('tv');
-  document.getElementById('search').hidden = true;
-  document.getElementById('add').hidden = true;
-  document.querySelectorAll('[data-type="product"], [data-type="book"], [data-type="game"], [data-type="place"], [data-type="other"], [data-type="archive"]').forEach((button) => button.remove());
-}
 const themeButton = document.getElementById('theme');
 function setTheme(theme) {
   document.documentElement.dataset.theme = theme === 'system' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : theme;
@@ -266,26 +272,31 @@ setTheme(['light', 'dark', 'system'].includes(localStorage.getItem('mylifebox-th
 themeButton.addEventListener('click', () => setTheme(({ dark: 'light', light: 'system', system: 'dark' })[localStorage.getItem('mylifebox-theme')]));
 matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if (localStorage.getItem('mylifebox-theme') === 'system') setTheme('system'); });
 
-// TV remote: arrows move focus to the nearest button in that direction.
+// TV remote: arrows jump between cards and header buttons; Down on a card enters its buttons, Up leaves them.
 const dirs = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 document.addEventListener('keydown', (e) => {
   if (!tv || e.target.closest('input, textarea, select, dialog')) return;
   const d = dirs[e.key]; if (!d) return;
-  const from = document.activeElement?.closest('button') ?? null;
-  const all = [...document.querySelectorAll('button')].filter((button) => button.getClientRects().length);
-  if (!from) { all[0]?.focus(); e.preventDefault(); return; }
+  const go = (el) => { if (!el) return; el.focus(); el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); e.preventDefault(); };
+  const from = document.activeElement?.closest('.card button, .card, button') ?? null;
+  const card = from?.closest('.card'), inside = card && from !== card;
+  if (card && !inside && e.key === 'ArrowDown') return go(card.querySelector('button'));
+  if (inside && e.key === 'ArrowUp') return go(card);
+  if (inside && d[1] === 0) { const own = [...card.querySelectorAll('button')], next = own[own.indexOf(from) + d[0]]; if (next) return go(next); }
+  const all = [...document.querySelectorAll('header button, main .card')].filter((x) => x.getClientRects().length);
+  if (!from) return go(all.find((x) => x.matches('.card')) ?? all[0]);
   const c = (el) => { const r = el.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
-  const [x, y] = c(from);
+  const [x, y] = c(card ?? from);
   let best = null, bestScore = Infinity;
   for (const el of all) {
-    if (el === from) continue;
+    if (el === (card ?? from)) continue;
     const [ex, ey] = c(el), dx = ex - x, dy = ey - y;
     const along = dx * d[0] + dy * d[1], across = Math.abs(dx * d[1] + dy * d[0]);
     if (along <= 1) continue;
     const score = along + across * 3;
     if (score < bestScore) { bestScore = score; best = el; }
   }
-  if (best) { best.focus(); best.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); e.preventDefault(); }
+  go(best);
 });
 
 // TV sign-in: show a code; once "/tv <code>" is sent to the bot, the TV receives a one-time token.
@@ -318,11 +329,11 @@ if (!session) show('Чтобы войти, отправьте боту кома�
 else {
   const itemQuery = () => { let query = db.from('items').select(columns).order('created_at', { ascending: false }); return tv ? query.in('type', ['movie', 'series']).neq('status', 'archived') : query; };
   const { data, error } = await itemQuery();
-  if (error) show('Не удалось загрузить карточки'); else { items = data; render(); if (tv) document.querySelector('main button')?.focus(); }
+  if (error) show('Не удалось загрузить карточки'); else { items = data; render(); if (tv) document.querySelector('main .card')?.focus(); }
   setInterval(async () => {
     if (document.hidden) return;
     const { data: fresh, error: refreshError } = await itemQuery();
-    if (!refreshError && JSON.stringify(fresh) !== JSON.stringify(items)) { items = fresh; render(); if (tv && !document.activeElement?.closest('button')) document.querySelector('main button')?.focus(); }
+    if (!refreshError && JSON.stringify(fresh) !== JSON.stringify(items)) { items = fresh; render(); if (tv && !document.activeElement?.closest('button, .card')) document.querySelector('main .card')?.focus(); }
   }, 15000);
 }
 const share = new URLSearchParams(location.search);
