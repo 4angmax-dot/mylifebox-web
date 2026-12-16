@@ -148,7 +148,7 @@ function renderPicker() {
     el('span', { className: 'sep' }),
     ...eras.map(([e, label]) => chip(`e:${e}`, label, pick.era === e, () => { pick.era = e; })),
     el('span', { className: 'sep' }),
-    chip('ru', '🇷🇺 Только наши', pick.russian, () => { pick.russian = !pick.russian; }),
+    chip('ru', 'Только наши', pick.russian, () => { pick.russian = !pick.russian; }),
   );
 }
 async function discover() {
