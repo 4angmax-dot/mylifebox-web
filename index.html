@@ -147,7 +147,10 @@ let items = [], filter = '';
 // Picker: best rated TMDB films/series of a genre and period that the family has not added yet (server function «discover»).
 let pick = null, found = [];
 const genres = ['Детектив', 'Криминал', 'Триллер', 'Драма', 'Комедия', 'Фантастика', 'Боевик', 'Ужасы', 'Мелодрама', 'Военный', 'Мультфильм', 'Семейный'];
-const eras = [['', 'Любой год'], ['2020', '2020-е'], ['2010', '2010-е'], ['2000', '2000-е'], ['old', 'Раньше']];
+// Single years from next year back five, counted from today's date, so a new year appears by itself; then decades.
+const nextYear = new Date().getFullYear() + 1;
+const eras = [['', 'Любой год'], ...Array.from({ length: 7 }, (_, n) => [`y${nextYear - n}`, String(nextYear - n)]),
+  ['2020', '2020-е'], ['2010', '2010-е'], ['2000', '2000-е'], ['old', 'Раньше']];
 const regions = [['', 'Все страны'], ['foreign', 'Зарубежные'], ['cis', 'СНГ']];
 function renderPicker() {
   const picker = document.getElementById('picker'); picker.hidden = !pick;
@@ -178,19 +181,32 @@ const details = document.getElementById('details');
 let detailsClosedAt = 0;
 for (const event of ['cancel', 'close']) details.addEventListener(event, () => { detailsClosedAt = Date.now(); }); // 'cancel' fires at once
 window.shelfBack = () => { if (details.open) { details.close(); return true; } return Date.now() - detailsClosedAt < 1500; };
+function showDetails({ poster, title, original, facts, texts, action }) {
+  details.replaceChildren(el('div', { className: 'details' },
+    poster ? el('img', { src: poster, alt: '' }) : el('div', { className: 'noimg' }),
+    el('div', {},
+      el('h2', { textContent: title }),
+      el('p', { className: 'meta', textContent: facts.filter(Boolean).join(' · ') }),
+      ...(original && original !== title ? [el('p', { className: 'meta', textContent: original })] : []),
+      ...texts.filter(Boolean).map((text) => el('p', { textContent: text })),
+      el('div', { className: 'actions' }, action, el('button', { textContent: 'Назад', onclick: () => details.close() })))));
+  details.showModal(); action.focus();
+}
 function openPick(c, cardButton) {
   const add = el('button', { textContent: cardButton.textContent, disabled: cardButton.disabled,
     onclick: async () => { await addPick(c, cardButton); add.textContent = cardButton.textContent; add.disabled = cardButton.disabled; } });
-  const facts = [c.media_type === 'tv' ? 'Сериал' : 'Фильм', c.year && `${c.media_type === 'tv' ? 'с ' : ''}${c.year}`, `★ ${c.rating} TMDB`, c.genres?.join(', ')];
-  details.replaceChildren(el('div', { className: 'details' },
-    el('img', { src: c.poster_url, alt: '' }),
-    el('div', {},
-      el('h2', { textContent: c.title }),
-      el('p', { className: 'meta', textContent: facts.filter(Boolean).join(' · ') }),
-      ...(c.original_title && c.original_title !== c.title ? [el('p', { className: 'meta', textContent: c.original_title })] : []),
-      el('p', { textContent: c.overview || 'Описания нет.' }),
-      el('div', { className: 'actions' }, add, el('button', { textContent: 'Назад', onclick: () => details.close() })))));
-  details.showModal(); add.focus();
+  showDetails({ poster: c.poster_url, title: c.title, original: c.original_title, action: add,
+    facts: [c.media_type === 'tv' ? 'Сериал' : 'Фильм', c.year && `${c.media_type === 'tv' ? 'с ' : ''}${c.year}`, `★ ${c.rating} TMDB`, c.genres?.join(', ')],
+    texts: [c.overview || 'Описания нет.'] });
+}
+// TV: OK on one of the family's own cards — review, description, note, and «Посмотрели» / «Вернуть».
+function openItem(i, article) {
+  const archived = i.status === 'archived';
+  const action = el('button', { textContent: archived ? 'Вернуть' : '✓ Посмотрели',
+    onclick: async () => { details.close(); await changeStatus(i, archived ? 'want' : 'archived'); } });
+  showDetails({ poster: article.querySelector('img')?.src, title: i.title, original: i.original_title, action,
+    facts: [types[i.type] ?? i.type, i.year && `${i.type === 'series' ? 'с ' : ''}${i.year}`, i.tmdb_rating != null && `★ ${Math.round(i.tmdb_rating * 10) / 10} TMDB`, i.details?.genres?.join(', '), i.author?.display_name && `добавил(а) ${i.author.display_name}`],
+    texts: [i.ai_review, i.details?.overview, i.details?.note && `Заметка: ${i.details.note}`] });
 }
 function pickCard(c) {
   const year = c.year ? `${c.media_type === 'tv' ? 'с ' : ''}${c.year} · ` : '';
@@ -248,7 +264,7 @@ function render() {
         ...(!tv && i.status !== 'archived' ? [el('button', { textContent: 'Изменить', onclick: () => openEditor(i) })] : []),
         ...(tv && i.status === 'archived' ? [] : [del]))); // no permanent delete from a remote
     article.dataset.kind = i.type;
-    if (tv) article.tabIndex = 0;
+    if (tv) { article.tabIndex = 0; article.onclick = (e) => { if (!e.target.closest('button')) openItem(i, article); }; }
     return article;
   }));
 }
