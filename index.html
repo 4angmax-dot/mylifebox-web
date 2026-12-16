@@ -43,12 +43,16 @@
 <header>
   <h1>MyLifeBox</h1>
   <button id="add" type="button">＋ Добавить</button>
+  <button id="surprise" type="button">🎲 Что посмотреть?</button>
   <input id="search" type="search" placeholder="Поиск" aria-label="Поиск по названию">
   <nav id="filters">
     <button data-type="" aria-pressed="true">Все</button>
     <button data-type="movie">Фильмы</button>
     <button data-type="series">Сериалы</button>
     <button data-type="product">Покупки</button>
+    <button data-type="book">Книги</button>
+    <button data-type="game">Игры</button>
+    <button data-type="place">Места</button>
     <button data-type="favorites">⭐ Избранное</button>
     <button data-type="other">Другое</button>
     <button data-type="archive">Архив</button>
@@ -70,7 +74,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 const db = createClient(window.MLB_CONFIG.url, window.MLB_CONFIG.key);
 const list = document.getElementById('list');
 const types = { movie: 'Фильм', series: 'Сериал', product: 'Товар', book: 'Книга', game: 'Игра', place: 'Место', other: 'Другое' };
-let items = [], filter = '';
+let items = [], filter = '', randomPick = null;
 let editing = null, session = null;
 
 const show = (text) => { list.innerHTML = ''; const p = document.createElement('p'); p.className = 'msg'; p.textContent = text; list.append(p); };
@@ -78,7 +82,7 @@ function el(tag, props = {}, ...children) { const e = Object.assign(document.cre
 
 function render() {
   const query = document.getElementById('search').value.trim().toLocaleLowerCase();
-  const shown = items.filter((i) => i.title.toLocaleLowerCase().includes(query) && (filter === 'archive' ? i.status === 'archived' : i.status !== 'archived') && (!tv || (i.visibility === 'family' && ['movie', 'series'].includes(i.type))) && (!filter || filter === 'archive' || (filter === 'favorites' ? i.details?.favorite === true : filter === 'other' ? !['movie', 'series', 'product'].includes(i.type) : i.type === filter)));
+  const shown = items.filter((i) => (!randomPick || i.id === randomPick) && i.title.toLocaleLowerCase().includes(query) && (filter === 'archive' ? i.status === 'archived' : i.status !== 'archived') && (!tv || (i.visibility === 'family' && ['movie', 'series'].includes(i.type))) && (!filter || filter === 'archive' || (filter === 'favorites' ? i.details?.favorite === true : filter === 'other' ? !['movie', 'series', 'product', 'book', 'game', 'place'].includes(i.type) : i.type === filter)));
   if (!shown.length) return show(items.length ? 'Здесь пусто' : 'Пока нет карточек. Пришлите боту фото или название.');
   list.replaceChildren(...shown.map((i) => {
     const year = i.year ? (i.type === 'series' ? ` · с ${i.year}` : ` · ${i.year}`) : '';
@@ -119,11 +123,20 @@ async function changeStatus(item, status) {
 }
 document.getElementById('filters').addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return;
+  randomPick = null;
   filter = b.dataset.type;
   for (const x of e.currentTarget.children) x.setAttribute('aria-pressed', String(x === b));
   render();
 });
 document.getElementById('search').addEventListener('input', render);
+document.getElementById('surprise').addEventListener('click', () => {
+  const choices = items.filter((item) => item.status !== 'archived' && item.visibility === 'family' && ['movie', 'series'].includes(item.type));
+  if (!choices.length) return alert('Добавьте в семейный список фильм или сериал.');
+  randomPick = choices[Math.floor(Math.random() * choices.length)].id;
+  filter = ''; document.getElementById('search').value = '';
+  document.querySelectorAll('#filters button').forEach((b) => b.setAttribute('aria-pressed', 'false'));
+  render();
+});
 const editor = document.getElementById('editor'), form = document.getElementById('editor-form');
 function openEditor(item = null, shared = {}) {
   editing = item;
@@ -158,7 +171,7 @@ form.addEventListener('submit', async (event) => {
   }
   if (result.error || !result.data) return alert('Не удалось сохранить карточку. Проверить права может владелец семьи.');
   items = [result.data, ...items.filter((item) => item.id !== result.data.id)];
-  editor.close(); filter = ''; document.querySelectorAll('#filters button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.type === ''))); render();
+  editor.close(); filter = ''; randomPick = null; document.querySelectorAll('#filters button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.type === ''))); render();
 });
 async function toggleFavorite(item) {
   const details = { ...(item.details ?? {}), favorite: !item.details?.favorite };
@@ -173,7 +186,7 @@ if (tv) {
   document.body.classList.add('tv');
   document.getElementById('search').hidden = true;
   document.getElementById('add').hidden = true;
-  document.querySelectorAll('[data-type="product"], [data-type="other"]').forEach((button) => button.remove());
+  document.querySelectorAll('[data-type="product"], [data-type="book"], [data-type="game"], [data-type="place"], [data-type="other"]').forEach((button) => button.remove());
 }
 const themeButton = document.getElementById('theme');
 function setTheme(theme) {
