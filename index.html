@@ -171,8 +171,8 @@ async function addPick(c, button) {
 const details = document.getElementById('details');
 // The TV app asks this on the remote's Back. WebView may already have closed the dialog for that same press.
 let detailsClosedAt = 0;
-details.addEventListener('close', () => { detailsClosedAt = Date.now(); });
-window.shelfBack = () => { if (details.open) details.close(); return Date.now() - detailsClosedAt < 1000; };
+for (const event of ['cancel', 'close']) details.addEventListener(event, () => { detailsClosedAt = Date.now(); }); // 'cancel' fires at once
+window.shelfBack = () => { if (details.open) { details.close(); return true; } return Date.now() - detailsClosedAt < 1500; };
 function openPick(c, cardButton) {
   const add = el('button', { textContent: cardButton.textContent, disabled: cardButton.disabled,
     onclick: async () => { await addPick(c, cardButton); add.textContent = cardButton.textContent; add.disabled = cardButton.disabled; } });
