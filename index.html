@@ -43,7 +43,7 @@
 <header>
   <h1>MyLifeBox</h1>
   <button id="add" type="button">＋ Добавить</button>
-  <button id="surprise" type="button">🎲 Что посмотреть?</button>
+  <button id="surprise" type="button">🎲 Что посмотрим?</button>
   <input id="search" type="search" placeholder="Поиск" aria-label="Поиск по названию">
   <nav id="filters">
     <button data-type="" aria-pressed="true">Все</button>
@@ -74,6 +74,11 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 const db = createClient(window.MLB_CONFIG.url, window.MLB_CONFIG.key);
 const list = document.getElementById('list');
 const types = { movie: 'Фильм', series: 'Сериал', product: 'Товар', book: 'Книга', game: 'Игра', place: 'Место', other: 'Другое' };
+// author: who added the card, shown on family cards.
+const columns = '*, author:author_id(display_name)';
+const photoUrls = new Map();
+// ponytail: signed photo links live 1 h; dropping the cache every 50 min makes the next render fetch fresh ones.
+setInterval(() => photoUrls.clear(), 50 * 60_000);
 let items = [], filter = '', randomPick = null;
 let editing = null, session = null;
 
@@ -81,20 +86,32 @@ const show = (text) => { list.innerHTML = ''; const p = document.createElement('
 function el(tag, props = {}, ...children) { const e = Object.assign(document.createElement(tag), props); e.append(...children); return e; }
 
 function render() {
+  const visible = items.filter((i) => !tv || (i.visibility === 'family' && ['movie', 'series'].includes(i.type)));
+  const active = visible.filter((i) => i.status !== 'archived');
+  for (const b of document.querySelectorAll('#filters button')) {
+    const t = b.dataset.type;
+    b.hidden = t === 'archive' ? active.length === visible.length : t === 'favorites' ? !active.some((i) => i.details?.favorite)
+      : t === 'other' ? !active.some((i) => !['movie', 'series', 'product', 'book', 'game', 'place'].includes(i.type)) : !!t && !active.some((i) => i.type === t);
+    if (b.hidden && t === filter) { filter = ''; document.querySelector('#filters [data-type=""]').setAttribute('aria-pressed', 'true'); b.setAttribute('aria-pressed', 'false'); }
+  }
   const query = document.getElementById('search').value.trim().toLocaleLowerCase();
-  const shown = items.filter((i) => (!randomPick || i.id === randomPick) && i.title.toLocaleLowerCase().includes(query) && (filter === 'archive' ? i.status === 'archived' : i.status !== 'archived') && (!tv || (i.visibility === 'family' && ['movie', 'series'].includes(i.type))) && (!filter || filter === 'archive' || (filter === 'favorites' ? i.details?.favorite === true : filter === 'other' ? !['movie', 'series', 'product', 'book', 'game', 'place'].includes(i.type) : i.type === filter)));
+  const shown = items.filter((i) => (!randomPick || randomPick.includes(i.id)) && i.title.toLocaleLowerCase().includes(query) && (filter === 'archive' ? i.status === 'archived' : i.status !== 'archived') && (!tv || (i.visibility === 'family' && ['movie', 'series'].includes(i.type))) && (!filter || filter === 'archive' || (filter === 'favorites' ? i.details?.favorite === true : filter === 'other' ? !['movie', 'series', 'product', 'book', 'game', 'place'].includes(i.type) : i.type === filter)));
   if (!shown.length) return show(items.length ? 'Здесь пусто' : 'Пока нет карточек. Пришлите боту фото или название.');
   list.replaceChildren(...shown.map((i) => {
     const year = i.year ? (i.type === 'series' ? ` · с ${i.year}` : ` · ${i.year}`) : '';
     const rating = i.tmdb_rating != null ? ` · TMDB ${i.tmdb_rating}` : '';
+    const author = i.visibility === 'family' && i.author_id !== session?.user.id && i.author?.display_name ? ` · добавил(а) ${i.author.display_name}` : '';
     const del = el('button', { textContent: i.status === 'archived' ? 'Удалить навсегда' : i.type === 'product' ? '📦 Купили — в архив' : ['movie', 'series'].includes(i.type) ? '📦 Посмотрели — в архив' : '📦 В архив', onclick: (e) => remove(i, e.currentTarget) });
     const picture = i.poster_url ? el('img', { src: i.poster_url, alt: '', loading: 'lazy' }) : i.photo_path ? el('img', { alt: '', loading: 'lazy' }) : el('div', { className: 'noimg' });
-    if (!i.poster_url && i.photo_path) db.storage.from('photos').createSignedUrl(i.photo_path, 3600).then(({ data }) => { if (data?.signedUrl) picture.src = data.signedUrl; });
+    if (!i.poster_url && i.photo_path) {
+      if (!photoUrls.has(i.photo_path)) photoUrls.set(i.photo_path, db.storage.from('photos').createSignedUrl(i.photo_path, 3600).then(({ data }) => data?.signedUrl));
+      photoUrls.get(i.photo_path).then((url) => { if (url) picture.src = url; });
+    }
     return el('article', { className: 'card' },
       picture,
       el('div', { className: 'body' },
         el('h2', { textContent: i.title }),
-        el('div', { className: 'meta', textContent: (types[i.type] ?? i.type) + year + rating }),
+        el('div', { className: 'meta', textContent: (types[i.type] ?? i.type) + year + rating + author }),
         el('p', { className: 'review', textContent: i.ai_review ?? '' }),
         ...(i.details?.note ? [el('p', { className: 'meta', textContent: i.details.note })] : []),
         ...(i.details?.source_url && /^https?:\/\//i.test(i.details.source_url) ? [el('a', { href: i.details.source_url, textContent: 'Открыть источник', target: '_blank', rel: 'noopener noreferrer' })] : []),
@@ -132,7 +149,7 @@ document.getElementById('search').addEventListener('input', render);
 document.getElementById('surprise').addEventListener('click', () => {
   const choices = items.filter((item) => item.status !== 'archived' && item.visibility === 'family' && ['movie', 'series'].includes(item.type));
   if (!choices.length) return alert('Добавьте в семейный список фильм или сериал.');
-  randomPick = choices[Math.floor(Math.random() * choices.length)].id;
+  randomPick = choices.map((item) => item.id).sort(() => Math.random() - 0.5).slice(0, 3);
   filter = ''; document.getElementById('search').value = '';
   document.querySelectorAll('#filters button').forEach((b) => b.setAttribute('aria-pressed', 'false'));
   render();
@@ -163,11 +180,11 @@ form.addEventListener('submit', async (event) => {
   const note = form.elements.note.value.trim();
   if (note) details.note = note; else delete details.note;
   let result;
-  if (editing) result = await db.from('items').update({ title, type, details }).eq('id', editing.id).select().maybeSingle();
+  if (editing) result = await db.from('items').update({ title, type, details }).eq('id', editing.id).select(columns).maybeSingle();
   else {
     const membership = await db.from('family_members').select('family_id').eq('profile_id', session.user.id).order('id').limit(1).maybeSingle();
     if (membership.error || !membership.data) return alert('Не найдена семья. Откройте бота и отправьте /start.');
-    result = await db.from('items').insert({ title, type, details, family_id: membership.data.family_id, author_id: session.user.id, source: 'manual' }).select().single();
+    result = await db.from('items').insert({ title, type, details, family_id: membership.data.family_id, author_id: session.user.id, source: 'manual' }).select(columns).single();
   }
   if (result.error || !result.data) return alert('Не удалось сохранить карточку. Проверить права может владелец семьи.');
   items = [result.data, ...items.filter((item) => item.id !== result.data.id)];
@@ -175,7 +192,7 @@ form.addEventListener('submit', async (event) => {
 });
 async function toggleFavorite(item) {
   const details = { ...(item.details ?? {}), favorite: !item.details?.favorite };
-  const { data, error } = await db.from('items').update({ details }).eq('id', item.id).select().maybeSingle();
+  const { data, error } = await db.from('items').update({ details }).eq('id', item.id).select(columns).maybeSingle();
   if (error || !data) return alert('Изменить карточку может только её автор или владелец семьи');
   Object.assign(item, data); render();
 }
@@ -246,12 +263,12 @@ if (!session && tv) {
 }
 if (!session) show('Чтобы войти, отправьте боту команду /web и откройте ссылку.');
 else {
-  const { data, error } = await db.from('items').select('*').order('created_at', { ascending: false });
+  const { data, error } = await db.from('items').select(columns).order('created_at', { ascending: false });
   if (error) show('Не удалось загрузить карточки'); else { items = data; render(); if (tv) document.querySelector('main button')?.focus(); }
   setInterval(async () => {
     if (document.hidden) return;
-    const { data: fresh, error: refreshError } = await db.from('items').select('*').order('created_at', { ascending: false });
-    if (!refreshError && JSON.stringify(fresh) !== JSON.stringify(items)) { items = fresh; render(); }
+    const { data: fresh, error: refreshError } = await db.from('items').select(columns).order('created_at', { ascending: false });
+    if (!refreshError && JSON.stringify(fresh) !== JSON.stringify(items)) { items = fresh; render(); if (tv && !document.activeElement?.closest('button')) document.querySelector('main button')?.focus(); }
   }, 15000);
 }
 const share = new URLSearchParams(location.search);
