@@ -83,6 +83,11 @@
   .tv button:focus, .tv select:focus { outline: 2px solid var(--neon); outline-offset: 1px; box-shadow: 0 0 12px rgba(53, 240, 255, .6); }
   @media (min-width: 1600px) { body { font-size: 20px; } main { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); } }
 </style>
+<script>
+// Before the first paint: the saved theme, so the page does not flash light and then turn dark.
+{ const t = localStorage.getItem('mylifebox-theme');
+  document.documentElement.dataset.theme = t === 'light' || t === 'dark' ? t : matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'; }
+</script>
 </head>
 <body>
 <header>
@@ -92,14 +97,14 @@
   <input id="search" type="search" placeholder="Поиск" aria-label="Поиск по названию">
   <nav id="filters">
     <button data-type="" aria-pressed="true">Все</button>
-    <button data-type="movie">Фильмы</button>
-    <button data-type="series">Сериалы</button>
-    <button data-type="product">Покупки</button>
-    <button data-type="book">Книги</button>
-    <button data-type="game">Игры</button>
-    <button data-type="place">Места</button>
-    <button data-type="other">Другое</button>
-    <button data-type="archive">Архив</button>
+    <button data-type="movie" hidden>Фильмы</button>
+    <button data-type="series" hidden>Сериалы</button>
+    <button data-type="product" hidden>Покупки</button>
+    <button data-type="book" hidden>Книги</button>
+    <button data-type="game" hidden>Игры</button>
+    <button data-type="place" hidden>Места</button>
+    <button data-type="other" hidden>Другое</button>
+    <button data-type="archive" hidden>Архив</button>
   </nav>
   <button id="theme" type="button">☀️ Светлая тема</button>
   <div id="picker" hidden></div>
