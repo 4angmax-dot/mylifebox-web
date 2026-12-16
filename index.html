@@ -160,7 +160,7 @@ async function discover() {
 async function addPick(c, button) {
   button.disabled = true; button.textContent = 'Добавляю…';
   const { data, error } = await db.functions.invoke('discover', { body: { action: 'add', kind: c.media_type, id: c.tmdb_id } });
-  if (error || !data?.item) { button.disabled = false; button.textContent = 'Не вышло, ещё раз'; return; }
+  if (error || !data?.item) { button.disabled = false; button.textContent = 'Ещё раз'; return; }
   if (!items.some((i) => i.id === data.item.id)) items = [data.item, ...items];
   button.textContent = '✓ В списке';
 }
@@ -170,9 +170,9 @@ function pickCard(c) {
     el('img', { src: c.poster_url, alt: '', loading: 'lazy' }),
     el('div', { className: 'body' },
       el('h2', { textContent: c.title }),
-      el('p', { className: 'meta', textContent: `${tv ? (c.media_type === 'tv' ? 'сериал · ' : '') : c.media_type === 'tv' ? 'Сериал · ' : 'Фильм · '}${year}★ ${c.rating}` }),
+      el('p', { className: 'meta', textContent: `${tv ? '' : c.media_type === 'tv' ? 'Сериал · ' : 'Фильм · '}${year}★ ${c.rating}` }),
       ...(c.overview ? [el('p', { className: 'review', textContent: c.overview })] : []),
-      el('button', { textContent: '＋ Хочу посмотреть', onclick: (e) => addPick(c, e.currentTarget) })));
+      el('button', { textContent: '＋ Добавить', onclick: (e) => addPick(c, e.currentTarget) })));
   if (tv) article.tabIndex = 0;
   return article;
 }
