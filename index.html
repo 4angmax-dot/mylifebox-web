@@ -118,7 +118,7 @@ function render() {
   if (!shown.length) return show(items.length ? 'Здесь пусто' : 'Пока нет карточек. Пришлите боту фото или название.');
   list.replaceChildren(...shown.map((i) => {
     const year = i.year ? (i.type === 'series' ? ` · с ${i.year}` : ` · ${i.year}`) : '';
-    const rating = i.tmdb_rating != null ? ` · TMDB ${i.tmdb_rating}` : '';
+    const rating = i.tmdb_rating != null ? ` · TMDB ${Math.round(i.tmdb_rating * 10) / 10}` : '';
     const author = i.visibility === 'family' && i.author_id !== session?.user.id && i.author?.display_name ? ` · добавил(а) ${i.author.display_name}` : '';
     const del = el('button', { textContent: i.status === 'archived' ? 'Удалить навсегда' : i.type === 'product' ? '📦 Купили — в архив' : ['movie', 'series'].includes(i.type) ? '📦 Посмотрели — в архив' : '📦 В архив', onclick: (e) => remove(i, e.currentTarget) });
     const picture = i.poster_url ? el('img', { src: i.poster_url, alt: '', loading: 'lazy' }) : i.photo_path ? el('img', { alt: '', loading: 'lazy' }) : el('div', { className: 'noimg' });
