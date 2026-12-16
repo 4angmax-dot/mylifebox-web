@@ -34,10 +34,6 @@
   a { color: var(--accent); }
   .msg { padding: 40px 20px; color: var(--muted); text-align: center; grid-column: 1 / -1; white-space: pre-line; }
   .code { font-size: 96px; letter-spacing: 12px; color: var(--accent); font-weight: 700; display: block; margin: 16px 0; }
-  .tv { font-size: 22px; }
-  .tv main { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 28px; padding: 8px 48px 48px; }
-  .tv header { padding: 24px 48px; }
-  .tv button:focus { outline: 4px solid var(--accent); outline-offset: 3px; }
   header { box-shadow: 0 8px 30px #0002; }
   header > button, .card button { border: 1px solid #7775; border-radius: 12px; background: var(--card); color: var(--text); }
   nav { display: flex; gap: 6px; flex-wrap: wrap; }
@@ -46,7 +42,6 @@
   .card h2 { font-size: 19px; line-height: 1.2; }
   .card img { transition: transform .2s ease; }
   .card:hover img { transform: scale(1.02); }
-  .tv .card:focus-within { outline: 4px solid var(--accent); outline-offset: 5px; }
   @media (max-width: 640px) {
     header { position: static; padding: 14px; gap: 8px; }
     header nav { width: 100%; flex-wrap: nowrap; overflow-x: auto; padding-bottom: 5px; }
@@ -55,6 +50,24 @@
     .card .body { padding: 10px; } .card h2 { font-size: 16px; }
     .card button { padding: 8px; } header input { flex: 1; min-width: 130px; }
   }
+  /* TV: a shelf of posters, 6 per row, so the remote jumps between cards instead of scrolling inside one. */
+  .tv { font-size: 15px; }
+  :root:has(body.tv) { scroll-padding: 70px 0 24px; } /* keep the focused card clear of the sticky header */
+  .tv header { padding: 12px 32px; gap: 8px; box-shadow: none; }
+  .tv h1 { font-size: 20px; }
+  .tv header > button, .tv nav button { padding: 6px 12px; font-size: 14px; }
+  .tv main { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 16px; padding: 8px 32px 32px; }
+  .tv .card { box-shadow: none; transition: transform .15s ease; }
+  .tv .card:focus-within { outline: 3px solid var(--accent); outline-offset: 3px; transform: scale(1.05); z-index: 1; }
+  .tv .card:hover img { transform: none; }
+  .tv .card .body { padding: 8px; gap: 6px; flex-direction: row; flex-wrap: wrap; align-content: flex-start; }
+  .tv .card .body > :not(button) { flex-basis: 100%; }
+  .tv .card .review, .tv .card .body a { display: none; }
+  .tv .card h2 { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tv .meta { font-size: 11px; }
+  .tv .card button { flex: 0 0 auto; padding: 5px 6px; font-size: 12px; border-radius: 8px; white-space: nowrap; }
+  .tv .card .body > button:last-child { flex: 1; }
+  .tv button:focus { outline: 3px solid var(--accent); outline-offset: 1px; }
   @media (min-width: 1600px) { body { font-size: 20px; } main { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); } }
 </style>
 </head>
@@ -125,7 +138,7 @@ function render() {
     const year = i.year ? (i.type === 'series' ? ` · с ${i.year}` : ` · ${i.year}`) : '';
     const rating = i.tmdb_rating != null ? ` · TMDB ${Math.round(i.tmdb_rating * 10) / 10}` : '';
     const author = i.visibility === 'family' && i.author_id !== session?.user.id && i.author?.display_name ? ` · добавил(а) ${i.author.display_name}` : '';
-    const del = el('button', { textContent: i.status === 'archived' ? 'Удалить навсегда' : i.type === 'product' ? '📦 Купили — в архив' : ['movie', 'series'].includes(i.type) ? '📦 Посмотрели — в архив' : '📦 В архив', onclick: (e) => remove(i, e.currentTarget) });
+    const del = el('button', { textContent: i.status === 'archived' ? 'Удалить навсегда' : i.type === 'product' ? '📦 Купили — в архив' : ['movie', 'series'].includes(i.type) ? (tv ? '✓ Смотрели' : '📦 Посмотрели — в архив') : '📦 В архив', onclick: (e) => remove(i, e.currentTarget) });
     const picture = i.poster_url ? el('img', { src: i.poster_url, alt: '', loading: 'lazy' }) : i.photo_path ? el('img', { alt: '', loading: 'lazy' }) : el('div', { className: 'noimg' });
     if (!i.poster_url && i.photo_path) {
       if (!photoUrls.has(i.photo_path)) photoUrls.set(i.photo_path, db.storage.from('photos').createSignedUrl(i.photo_path, 3600).then(({ data }) => data?.signedUrl));
