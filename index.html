@@ -28,6 +28,7 @@
   .meta { color: var(--muted); font-size: 14px; }
   .review { font-size: 14px; margin: 0; flex: 1; }
   header input, header select, dialog input, dialog select { font: inherit; padding: 9px; border-radius: 8px; border: 1px solid var(--muted); background: var(--card); color: var(--text); }
+  #theme { min-width: 8.5em; }
   header > button, dialog button { font: inherit; padding: 9px 14px; cursor: pointer; }
   #details { width: min(92vw, 760px); max-height: 92vh; }
   .details { display: grid; grid-template-columns: 34% 1fr; gap: 18px; align-items: start; }
@@ -106,7 +107,7 @@
     <button data-type="other" hidden>Другое</button>
     <button data-type="archive" hidden>Архив</button>
   </nav>
-  <button id="theme" type="button">☀️ Светлая тема</button>
+  <button id="theme" type="button">☀️ Светлая</button>
   <div id="picker" hidden></div>
 </header>
 <script>
@@ -345,14 +346,16 @@ form.addEventListener('submit', async (event) => {
 // The bot's /web command links here with a one-time token; the session then stays in this browser.
 const tv = new URLSearchParams(location.search).has('tv');
 const themeButton = document.getElementById('theme');
-function setTheme(theme) {
-  document.documentElement.dataset.theme = theme === 'system' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : theme;
-  themeButton.textContent = theme === 'dark' ? '☀️ Светлая тема' : theme === 'light' ? '💻 Системная тема' : '🌙 Тёмная тема';
-  localStorage.setItem('mylifebox-theme', theme);
-}
-setTheme(['light', 'dark', 'system'].includes(localStorage.getItem('mylifebox-theme')) ? localStorage.getItem('mylifebox-theme') : 'system');
-themeButton.addEventListener('click', () => setTheme(({ dark: 'light', light: 'system', system: 'dark' })[localStorage.getItem('mylifebox-theme')]));
-matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if (localStorage.getItem('mylifebox-theme') === 'system') setTheme('system'); });
+// One button: light ↔ dark. Until it is pressed the theme follows the system. Same width either way, so the header never jumps.
+function showTheme() { themeButton.textContent = document.documentElement.dataset.theme === 'dark' ? '☀️ Светлая' : '🌙 Тёмная'; }
+themeButton.addEventListener('click', () => {
+  const theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = theme; localStorage.setItem('mylifebox-theme', theme); showTheme();
+});
+matchMedia('(prefers-color-scheme: light)').addEventListener('change', (e) => {
+  if (!['light', 'dark'].includes(localStorage.getItem('mylifebox-theme'))) { document.documentElement.dataset.theme = e.matches ? 'light' : 'dark'; showTheme(); }
+});
+showTheme();
 
 // TV remote: arrows jump between cards and header buttons; Down on a card enters its buttons, Up leaves them.
 const dirs = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
