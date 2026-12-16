@@ -29,6 +29,14 @@
   .review { font-size: 14px; margin: 0; flex: 1; }
   header input, header select, dialog input, dialog select { font: inherit; padding: 9px; border-radius: 8px; border: 1px solid var(--muted); background: var(--card); color: var(--text); }
   header > button, dialog button { font: inherit; padding: 9px 14px; cursor: pointer; }
+  #details { width: min(92vw, 760px); max-height: 92vh; }
+  .details { display: grid; grid-template-columns: 34% 1fr; gap: 18px; align-items: start; }
+  .details img { width: 100%; border-radius: 10px; }
+  .details h2 { margin: 0 0 6px; }
+  .details p { margin: 0 0 10px; line-height: 1.4; }
+  .details .actions { display: flex; gap: 10px; }
+  .details button { font: inherit; padding: 9px 16px; border-radius: 10px; border: 1px solid #7775; background: var(--bg); color: var(--text); }
+  .tv .details { font-size: 14px; }
   dialog { background: var(--card); color: var(--text); border: 1px solid var(--muted); border-radius: 14px; width: min(94vw, 460px); }
   dialog form { display: grid; gap: 12px; } dialog label { display: grid; gap: 4px; }
   a { color: var(--accent); }
@@ -105,6 +113,7 @@ if (new URLSearchParams(location.search).has('tv')) {
 }
 </script>
 <main id="list"><p class="msg">Загрузка…</p></main>
+<dialog id="details"></dialog>
 <dialog id="editor"><form id="editor-form">
   <h2 id="editor-title">Добавить</h2>
   <label>Название<input name="title" required maxlength="200"></label>
@@ -158,6 +167,23 @@ async function addPick(c, button) {
   if (!items.some((i) => i.id === data.item.id)) items = [data.item, ...items];
   button.textContent = '✓ В списке';
 }
+// OK on a found title opens it in full; Back (or «Назад») returns to the list.
+const details = document.getElementById('details');
+window.shelfBack = () => (details.open ? (details.close(), true) : false); // the TV app asks this on the remote's Back
+function openPick(c, cardButton) {
+  const add = el('button', { textContent: cardButton.textContent, disabled: cardButton.disabled,
+    onclick: async () => { await addPick(c, cardButton); add.textContent = cardButton.textContent; add.disabled = cardButton.disabled; } });
+  const facts = [c.media_type === 'tv' ? 'Сериал' : 'Фильм', c.year && `${c.media_type === 'tv' ? 'с ' : ''}${c.year}`, `★ ${c.rating} TMDB`, c.genres?.join(', ')];
+  details.replaceChildren(el('div', { className: 'details' },
+    el('img', { src: c.poster_url, alt: '' }),
+    el('div', {},
+      el('h2', { textContent: c.title }),
+      el('p', { className: 'meta', textContent: facts.filter(Boolean).join(' · ') }),
+      ...(c.original_title && c.original_title !== c.title ? [el('p', { className: 'meta', textContent: c.original_title })] : []),
+      el('p', { textContent: c.overview || 'Описания нет.' }),
+      el('div', { className: 'actions' }, add, el('button', { textContent: 'Назад', onclick: () => details.close() })))));
+  details.showModal(); add.focus();
+}
 function pickCard(c) {
   const year = c.year ? `${c.media_type === 'tv' ? 'с ' : ''}${c.year} · ` : '';
   const article = el('article', { className: 'card' },
@@ -167,6 +193,8 @@ function pickCard(c) {
       el('p', { className: 'meta', textContent: `${tv ? '' : c.media_type === 'tv' ? 'Сериал · ' : 'Фильм · '}${year}★ ${c.rating}` }),
       ...(c.overview ? [el('p', { className: 'review', textContent: c.overview })] : []),
       el('button', { textContent: '＋ Добавить', onclick: (e) => addPick(c, e.currentTarget) })));
+  article.onclick = (e) => { if (!e.target.closest('button')) openPick(c, article.querySelector('button')); };
+  article.style.cursor = 'pointer';
   if (tv) article.tabIndex = 0;
   return article;
 }
@@ -306,6 +334,7 @@ matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { i
 const dirs = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 document.addEventListener('keydown', (e) => {
   if (!tv || e.target.closest('input, textarea, dialog')) return; // a select moves like a button; OK opens its list
+  if (e.key === 'Enter' && e.target.matches('.card')) { e.target.click(); e.preventDefault(); return; } // OK on a card
   const d = dirs[e.key]; if (!d) return;
   e.preventDefault(); // at an edge stay put; WebView's own arrow navigation would jump into a card's buttons
   const go = (el) => { if (!el) return; el.focus(); el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };
