@@ -150,7 +150,7 @@ function render() {
     const year = i.year ? (i.type === 'series' ? ` · с ${i.year}` : ` · ${i.year}`) : '';
     const rating = i.tmdb_rating != null ? ` · ${tv ? '★' : 'TMDB'} ${Math.round(i.tmdb_rating * 10) / 10}` : '';
     const author = i.author_id !== session?.user.id && i.author?.display_name ? ` · добавил(а) ${i.author.display_name}` : '';
-    const del = el('button', { textContent: i.status === 'archived' ? 'Удалить навсегда' : i.type === 'product' ? '📦 Купили — в архив' : ['movie', 'series'].includes(i.type) ? (tv ? '✓ Видели' : '📦 Посмотрели — в архив') : '📦 В архив', onclick: (e) => remove(i, e.currentTarget) });
+    const del = el('button', { textContent: i.status === 'archived' ? 'Удалить навсегда' : i.type === 'product' ? '📦 Купили — в архив' : ['movie', 'series'].includes(i.type) ? (tv ? 'Видели' : '📦 Посмотрели — в архив') : '📦 В архив', onclick: (e) => remove(i, e.currentTarget) });
     const picture = i.poster_url ? el('img', { src: i.poster_url, alt: '', loading: 'lazy' }) : i.photo_path ? el('img', { alt: '', loading: 'lazy' }) : el('div', { className: 'noimg' });
     if (!i.poster_url && i.photo_path) {
       if (!photoUrls.has(i.photo_path)) photoUrls.set(i.photo_path, db.storage.from('photos').createSignedUrl(i.photo_path, 3600).then(({ data }) => data?.signedUrl));
@@ -277,7 +277,8 @@ const dirs = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDo
 document.addEventListener('keydown', (e) => {
   if (!tv || e.target.closest('input, textarea, select, dialog')) return;
   const d = dirs[e.key]; if (!d) return;
-  const go = (el) => { if (!el) return; el.focus(); el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); e.preventDefault(); };
+  e.preventDefault(); // at an edge stay put; WebView's own arrow navigation would jump into a card's buttons
+  const go = (el) => { if (!el) return; el.focus(); el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };
   const from = document.activeElement?.closest('.card button, .card, button') ?? null;
   const card = from?.closest('.card'), inside = card && from !== card;
   if (card && !inside && e.key === 'ArrowDown') return go(card.querySelector('button'));
