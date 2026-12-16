@@ -21,6 +21,8 @@
   main { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 18px; padding: 4px 20px 40px; }
   .card { background: var(--card); border-radius: 14px; overflow: hidden; display: flex; flex-direction: column; }
   .card img, .card .noimg { width: 100%; aspect-ratio: 2 / 3; object-fit: cover; background: #2b2f3a; }
+  .card[data-kind="product"] img, .card[data-kind="product"] .noimg { aspect-ratio: 1; object-fit: contain; }
+  .card[data-kind="place"] img, .card[data-kind="place"] .noimg { aspect-ratio: 4 / 3; }
   .card .body { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 6px; flex: 1; }
   .card h2 { font-size: 17px; margin: 0; }
   .meta { color: var(--muted); font-size: 14px; }
@@ -36,6 +38,23 @@
   .tv main { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 28px; padding: 8px 48px 48px; }
   .tv header { padding: 24px 48px; }
   .tv button:focus { outline: 4px solid var(--accent); outline-offset: 3px; }
+  header { box-shadow: 0 8px 30px #0002; }
+  header > button, .card button { border: 1px solid #7775; border-radius: 12px; background: var(--card); color: var(--text); }
+  nav { display: flex; gap: 6px; flex-wrap: wrap; }
+  .card { border: 1px solid #7773; box-shadow: 0 12px 30px #0002; }
+  .card .body { gap: 10px; }
+  .card h2 { font-size: 19px; line-height: 1.2; }
+  .card img { transition: transform .2s ease; }
+  .card:hover img { transform: scale(1.02); }
+  .tv .card:focus-within { outline: 4px solid var(--accent); outline-offset: 5px; }
+  @media (max-width: 640px) {
+    header { position: static; padding: 14px; gap: 8px; }
+    header nav { width: 100%; flex-wrap: nowrap; overflow-x: auto; padding-bottom: 5px; }
+    nav button { white-space: nowrap; }
+    main { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 4px 12px 32px; }
+    .card .body { padding: 10px; } .card h2 { font-size: 16px; }
+    .card button { padding: 8px; } header input { flex: 1; min-width: 130px; }
+  }
   @media (min-width: 1600px) { body { font-size: 20px; } main { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); } }
 </style>
 </head>
@@ -75,7 +94,7 @@ const db = createClient(window.MLB_CONFIG.url, window.MLB_CONFIG.key);
 const list = document.getElementById('list');
 const types = { movie: 'Фильм', series: 'Сериал', product: 'Товар', book: 'Книга', game: 'Игра', place: 'Место', other: 'Другое' };
 // author: who added the card, shown on family cards.
-const columns = '*, author:author_id(display_name)';
+const columns = '*, author:author_id(display_name), likes:item_likes(profile_id), gift:gift_reservations(profile_id)';
 const photoUrls = new Map();
 // ponytail: signed photo links live 1 h; dropping the cache every 50 min makes the next render fetch fresh ones.
 setInterval(() => photoUrls.clear(), 50 * 60_000);
@@ -90,12 +109,12 @@ function render() {
   const active = visible.filter((i) => i.status !== 'archived');
   for (const b of document.querySelectorAll('#filters button')) {
     const t = b.dataset.type;
-    b.hidden = t === 'archive' ? active.length === visible.length : t === 'favorites' ? !active.some((i) => i.details?.favorite)
+    b.hidden = t === 'archive' ? active.length === visible.length : t === 'favorites' ? !active.some((i) => i.likes?.some((like) => like.profile_id === session?.user.id))
       : t === 'other' ? !active.some((i) => !['movie', 'series', 'product', 'book', 'game', 'place'].includes(i.type)) : !!t && !active.some((i) => i.type === t);
     if (b.hidden && t === filter) { filter = ''; document.querySelector('#filters [data-type=""]').setAttribute('aria-pressed', 'true'); b.setAttribute('aria-pressed', 'false'); }
   }
   const query = document.getElementById('search').value.trim().toLocaleLowerCase();
-  const shown = items.filter((i) => (!randomPick || randomPick.includes(i.id)) && i.title.toLocaleLowerCase().includes(query) && (filter === 'archive' ? i.status === 'archived' : i.status !== 'archived') && (!tv || (i.visibility === 'family' && ['movie', 'series'].includes(i.type))) && (!filter || filter === 'archive' || (filter === 'favorites' ? i.details?.favorite === true : filter === 'other' ? !['movie', 'series', 'product', 'book', 'game', 'place'].includes(i.type) : i.type === filter)));
+  const shown = items.filter((i) => (!randomPick || randomPick.includes(i.id)) && [i.title, i.original_title, i.details?.note, i.details?.source_url].some((value) => value?.toLocaleLowerCase().includes(query)) && (filter === 'archive' ? i.status === 'archived' : i.status !== 'archived') && (!tv || (i.visibility === 'family' && ['movie', 'series'].includes(i.type))) && (!filter || filter === 'archive' || (filter === 'favorites' ? i.likes?.some((like) => like.profile_id === session?.user.id) : filter === 'other' ? !['movie', 'series', 'product', 'book', 'game', 'place'].includes(i.type) : i.type === filter)));
   if (!shown.length) return show(items.length ? 'Здесь пусто' : 'Пока нет карточек. Пришлите боту фото или название.');
   list.replaceChildren(...shown.map((i) => {
     const year = i.year ? (i.type === 'series' ? ` · с ${i.year}` : ` · ${i.year}`) : '';
@@ -107,18 +126,24 @@ function render() {
       if (!photoUrls.has(i.photo_path)) photoUrls.set(i.photo_path, db.storage.from('photos').createSignedUrl(i.photo_path, 3600).then(({ data }) => data?.signedUrl));
       photoUrls.get(i.photo_path).then((url) => { if (url) picture.src = url; });
     }
-    return el('article', { className: 'card' },
+    const liked = i.likes?.some((like) => like.profile_id === session?.user.id);
+    const article = el('article', { className: 'card' },
       picture,
       el('div', { className: 'body' },
         el('h2', { textContent: i.title }),
         el('div', { className: 'meta', textContent: (types[i.type] ?? i.type) + year + rating + author }),
+        ...(i.type === 'product' && (i.details?.price || i.details?.store) ? [el('div', { className: 'meta', textContent: [i.details.price && [i.details.price, i.details.currency].filter(Boolean).join(' '), i.details.store].filter(Boolean).join(' · ') })] : []),
         el('p', { className: 'review', textContent: i.ai_review ?? '' }),
         ...(i.details?.note ? [el('p', { className: 'meta', textContent: i.details.note })] : []),
         ...(i.details?.source_url && /^https?:\/\//i.test(i.details.source_url) ? [el('a', { href: i.details.source_url, textContent: 'Открыть источник', target: '_blank', rel: 'noopener noreferrer' })] : []),
+        ...(['movie', 'series'].includes(i.type) ? [el('a', { href: `https://www.youtube.com/results?search_query=${encodeURIComponent(i.title + ' трейлер')}`, textContent: '▶ Найти трейлер', target: '_blank', rel: 'noopener noreferrer' })] : []),
         ...(i.status === 'archived' ? [el('button', { textContent: 'Восстановить', onclick: () => changeStatus(i, 'want') })] : []),
         ...(!tv && i.status !== 'archived' ? [el('button', { textContent: 'Изменить', onclick: () => openEditor(i) })] : []),
-        ...(!tv && i.status !== 'archived' ? [el('button', { textContent: i.details?.favorite ? '★ В избранном' : '☆ В избранное', onclick: () => toggleFavorite(i) })] : []),
+        ...(i.status !== 'archived' ? [el('button', { textContent: `${liked ? '❤️' : '🤍'} ${i.likes?.length || 0}`, 'ariaLabel': liked ? 'Убрать из избранного' : 'Хочу посмотреть или купить', onclick: () => toggleFavorite(i) })] : []),
+        ...(!tv && i.type === 'product' && i.visibility === 'family' && i.status !== 'archived' && i.author_id !== session?.user.id ? [el('button', { textContent: i.gift ? (i.gift.profile_id === session.user.id ? '🎁 Отменить бронь' : '🎁 Уже забронировано') : '🎁 Забронировать подарок', disabled: !!i.gift && i.gift.profile_id !== session.user.id, onclick: () => toggleGift(i) })] : []),
         del));
+    article.dataset.kind = i.type;
+    return article;
   }));
 }
 // Second press confirms: works the same with a mouse, a finger and a TV remote.
@@ -180,7 +205,12 @@ form.addEventListener('submit', async (event) => {
   const note = form.elements.note.value.trim();
   if (note) details.note = note; else delete details.note;
   let result;
-  if (editing) result = await db.from('items').update({ title, type, details }).eq('id', editing.id).select(columns).maybeSingle();
+  if (editing) {
+    const changedType = editing.type !== type;
+    const patch = { title, type, details };
+    if (changedType) Object.assign(patch, { poster_url: null, tmdb_rating: null, year: null, original_title: null, external_id: null, external_source: null, ai_review: null });
+    result = await db.from('items').update(patch).eq('id', editing.id).select(columns).maybeSingle();
+  }
   else {
     const membership = await db.from('family_members').select('family_id').eq('profile_id', session.user.id).order('id').limit(1).maybeSingle();
     if (membership.error || !membership.data) return alert('Не найдена семья. Откройте бота и отправьте /start.');
@@ -191,10 +221,20 @@ form.addEventListener('submit', async (event) => {
   editor.close(); filter = ''; randomPick = null; document.querySelectorAll('#filters button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.type === ''))); render();
 });
 async function toggleFavorite(item) {
-  const details = { ...(item.details ?? {}), favorite: !item.details?.favorite };
-  const { data, error } = await db.from('items').update({ details }).eq('id', item.id).select(columns).maybeSingle();
-  if (error || !data) return alert('Изменить карточку может только её автор или владелец семьи');
-  Object.assign(item, data); render();
+  const liked = item.likes?.some((like) => like.profile_id === session.user.id);
+  const query = liked ? db.from('item_likes').delete().eq('item_id', item.id).eq('profile_id', session.user.id)
+    : db.from('item_likes').insert({ item_id: item.id, profile_id: session.user.id });
+  const { error } = await query;
+  if (error) return alert('Не удалось сохранить отметку. Попробуйте ещё раз.');
+  item.likes = liked ? item.likes.filter((like) => like.profile_id !== session.user.id) : [...(item.likes ?? []), { profile_id: session.user.id }];
+  render();
+}
+async function toggleGift(item) {
+  const query = item.gift ? db.from('gift_reservations').delete().eq('item_id', item.id).eq('profile_id', session.user.id)
+    : db.from('gift_reservations').insert({ item_id: item.id, profile_id: session.user.id });
+  const { error } = await query;
+  if (error) return alert('Не удалось изменить бронь. Возможно, кто-то уже выбрал этот подарок.');
+  item.gift = item.gift ? null : { profile_id: session.user.id }; render();
 }
 
 // The bot's /web command links here with a one-time token; the session then stays in this browser.
@@ -203,20 +243,22 @@ if (tv) {
   document.body.classList.add('tv');
   document.getElementById('search').hidden = true;
   document.getElementById('add').hidden = true;
-  document.querySelectorAll('[data-type="product"], [data-type="book"], [data-type="game"], [data-type="place"], [data-type="other"]').forEach((button) => button.remove());
+  document.querySelectorAll('[data-type="product"], [data-type="book"], [data-type="game"], [data-type="place"], [data-type="other"], [data-type="archive"]').forEach((button) => button.remove());
 }
 const themeButton = document.getElementById('theme');
 function setTheme(theme) {
-  document.documentElement.dataset.theme = theme;
-  themeButton.textContent = theme === 'light' ? '🌙 Тёмная тема' : '☀️ Светлая тема';
+  document.documentElement.dataset.theme = theme === 'system' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : theme;
+  themeButton.textContent = theme === 'dark' ? '☀️ Светлая тема' : theme === 'light' ? '💻 Системная тема' : '🌙 Тёмная тема';
   localStorage.setItem('mylifebox-theme', theme);
 }
-setTheme(localStorage.getItem('mylifebox-theme') === 'light' ? 'light' : 'dark');
-themeButton.addEventListener('click', () => setTheme(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light'));
+setTheme(['light', 'dark', 'system'].includes(localStorage.getItem('mylifebox-theme')) ? localStorage.getItem('mylifebox-theme') : 'system');
+themeButton.addEventListener('click', () => setTheme(({ dark: 'light', light: 'system', system: 'dark' })[localStorage.getItem('mylifebox-theme')]));
+matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if (localStorage.getItem('mylifebox-theme') === 'system') setTheme('system'); });
 
 // TV remote: arrows move focus to the nearest button in that direction.
 const dirs = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 document.addEventListener('keydown', (e) => {
+  if (!tv || e.target.closest('input, textarea, select, dialog')) return;
   const d = dirs[e.key]; if (!d) return;
   const from = document.activeElement?.closest('button') ?? null;
   const all = [...document.querySelectorAll('button')].filter((button) => button.getClientRects().length);
@@ -263,11 +305,12 @@ if (!session && tv) {
 }
 if (!session) show('Чтобы войти, отправьте боту команду /web и откройте ссылку.');
 else {
-  const { data, error } = await db.from('items').select(columns).order('created_at', { ascending: false });
+  const itemQuery = () => { let query = db.from('items').select(columns).order('created_at', { ascending: false }); return tv ? query.eq('visibility', 'family').in('type', ['movie', 'series']).neq('status', 'archived') : query; };
+  const { data, error } = await itemQuery();
   if (error) show('Не удалось загрузить карточки'); else { items = data; render(); if (tv) document.querySelector('main button')?.focus(); }
   setInterval(async () => {
     if (document.hidden) return;
-    const { data: fresh, error: refreshError } = await db.from('items').select(columns).order('created_at', { ascending: false });
+    const { data: fresh, error: refreshError } = await itemQuery();
     if (!refreshError && JSON.stringify(fresh) !== JSON.stringify(items)) { items = fresh; render(); if (tv && !document.activeElement?.closest('button')) document.querySelector('main button')?.focus(); }
   }, 15000);
 }
