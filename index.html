@@ -100,7 +100,7 @@ if (new URLSearchParams(location.search).has('tv')) {
   document.body.classList.add('tv');
   document.getElementById('search').hidden = true;
   document.getElementById('add').hidden = true;
-  document.querySelectorAll('[data-type="product"], [data-type="book"], [data-type="game"], [data-type="place"], [data-type="other"], [data-type="archive"]').forEach((button) => button.remove());
+  document.querySelectorAll('[data-type="product"], [data-type="book"], [data-type="game"], [data-type="place"], [data-type="other"]').forEach((button) => button.remove());
 }
 </script>
 <main id="list"><p class="msg">Загрузка…</p></main>
@@ -150,7 +150,7 @@ function render() {
     const year = i.year ? (i.type === 'series' ? ` · с ${i.year}` : ` · ${i.year}`) : '';
     const rating = i.tmdb_rating != null ? ` · ${tv ? '★' : 'TMDB'} ${Math.round(i.tmdb_rating * 10) / 10}` : '';
     const author = i.author_id !== session?.user.id && i.author?.display_name ? ` · добавил(а) ${i.author.display_name}` : '';
-    const del = el('button', { textContent: i.status === 'archived' ? 'Удалить навсегда' : i.type === 'product' ? '📦 Купили — в архив' : ['movie', 'series'].includes(i.type) ? (tv ? 'Смотрели' : '📦 Посмотрели — в архив') : '📦 В архив', onclick: (e) => remove(i, e.currentTarget) });
+    const del = el('button', { textContent: i.status === 'archived' ? 'Удалить навсегда' : i.type === 'product' ? '📦 Купили — в архив' : ['movie', 'series'].includes(i.type) ? (tv ? '✓ Видели' : '📦 Посмотрели — в архив') : '📦 В архив', onclick: (e) => remove(i, e.currentTarget) });
     const picture = i.poster_url ? el('img', { src: i.poster_url, alt: '', loading: 'lazy' }) : i.photo_path ? el('img', { alt: '', loading: 'lazy' }) : el('div', { className: 'noimg' });
     if (!i.poster_url && i.photo_path) {
       if (!photoUrls.has(i.photo_path)) photoUrls.set(i.photo_path, db.storage.from('photos').createSignedUrl(i.photo_path, 3600).then(({ data }) => data?.signedUrl));
@@ -161,16 +161,16 @@ function render() {
       picture,
       el('div', { className: 'body' },
         el('h2', { textContent: i.title }),
-        el('div', { className: 'meta', textContent: (types[i.type] ?? i.type) + year + rating + author }),
+        el('div', { className: 'meta', textContent: tv ? (year + rating).slice(3) : (types[i.type] ?? i.type) + year + rating + author }),
         ...(i.type === 'product' && (i.details?.price || i.details?.store) ? [el('div', { className: 'meta', textContent: [i.details.price && [i.details.price, i.details.currency].filter(Boolean).join(' '), i.details.store].filter(Boolean).join(' · ') })] : []),
         el('p', { className: 'review', textContent: i.ai_review ?? '' }),
         ...(i.details?.note ? [el('p', { className: 'meta', textContent: i.details.note })] : []),
         ...(i.details?.source_url && /^https?:\/\//i.test(i.details.source_url) ? [el('a', { href: i.details.source_url, textContent: 'Открыть источник', target: '_blank', rel: 'noopener noreferrer' })] : []),
         ...(['movie', 'series'].includes(i.type) ? [el('a', { href: `https://www.youtube.com/results?search_query=${encodeURIComponent(i.title + ' трейлер')}`, textContent: '▶ Найти трейлер', target: '_blank', rel: 'noopener noreferrer' })] : []),
-        ...(i.status === 'archived' ? [el('button', { textContent: 'Восстановить', onclick: () => changeStatus(i, 'want') })] : []),
+        ...(i.status === 'archived' ? [el('button', { textContent: tv ? 'Вернуть' : 'Восстановить', onclick: () => changeStatus(i, 'want') })] : []),
         ...(!tv && i.status !== 'archived' ? [el('button', { textContent: 'Изменить', onclick: () => openEditor(i) })] : []),
         ...(i.status !== 'archived' ? [el('button', { textContent: `${liked ? '❤️' : '🤍'} ${i.likes?.length || 0}`, 'ariaLabel': liked ? 'Убрать из избранного' : 'Хочу посмотреть или купить', onclick: () => toggleFavorite(i) })] : []),
-        del));
+        ...(tv && i.status === 'archived' ? [] : [del]))); // no permanent delete from a remote
     article.dataset.kind = i.type;
     if (tv) article.tabIndex = 0;
     return article;
@@ -327,7 +327,7 @@ if (!session && tv) {
 }
 if (!session) show('Чтобы войти, отправьте боту команду /web и откройте ссылку.');
 else {
-  const itemQuery = () => { let query = db.from('items').select(columns).order('created_at', { ascending: false }); return tv ? query.in('type', ['movie', 'series']).neq('status', 'archived') : query; };
+  const itemQuery = () => { let query = db.from('items').select(columns).order('created_at', { ascending: false }); return tv ? query.in('type', ['movie', 'series']) : query; };
   const { data, error } = await itemQuery();
   if (error) show('Не удалось загрузить карточки'); else { items = data; render(); if (tv) document.querySelector('main .card')?.focus(); }
   setInterval(async () => {
