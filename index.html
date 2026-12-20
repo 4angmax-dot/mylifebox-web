@@ -100,11 +100,6 @@
     <button data-type="" aria-pressed="true">Все</button>
     <button data-type="movie" hidden>Фильмы</button>
     <button data-type="series" hidden>Сериалы</button>
-    <button data-type="product" hidden>Покупки</button>
-    <button data-type="book" hidden>Книги</button>
-    <button data-type="game" hidden>Игры</button>
-    <button data-type="place" hidden>Места</button>
-    <button data-type="other" hidden>Другое</button>
     <button data-type="archive" hidden>Архив</button>
   </nav>
   <button id="theme" type="button">☀️ Светлая</button>
@@ -115,7 +110,6 @@ if (new URLSearchParams(location.search).has('tv')) {
   document.body.classList.add('tv');
   document.getElementById('search').hidden = true;
   document.getElementById('add').hidden = true;
-  document.querySelectorAll('[data-type="product"], [data-type="book"], [data-type="game"], [data-type="place"], [data-type="other"]').forEach((button) => button.remove());
 }
 </script>
 <main id="list"><p class="msg">Загрузка…</p></main>
@@ -123,7 +117,7 @@ if (new URLSearchParams(location.search).has('tv')) {
 <dialog id="editor"><form id="editor-form">
   <h2 id="editor-title">Добавить</h2>
   <label>Название<input name="title" required maxlength="200"></label>
-  <label>Категория<select name="type"><option value="product">Покупка</option><option value="movie">Фильм</option><option value="series">Сериал</option><option value="book">Книга</option><option value="game">Игра</option><option value="place">Место</option><option value="other">Другое</option></select></label>
+  <label>Категория<select name="type"><option value="movie">Фильм</option><option value="series">Сериал</option></select></label>
   <label>Ссылка<input name="url" type="url" placeholder="https://"></label>
   <label>Заметка для семьи<input name="note" maxlength="500" placeholder="Например, для дня рождения"></label>
   <div><button type="submit">Сохранить</button> <button type="button" id="cancel-edit">Отмена</button></div>
@@ -233,7 +227,7 @@ function render() {
   const active = visible.filter((i) => i.status !== 'archived');
   for (const b of document.querySelectorAll('#filters button')) {
     const t = b.dataset.type;
-    b.hidden = t === 'archive' ? active.length === visible.length : t === 'other' ? !active.some((i) => !['movie', 'series', 'product', 'book', 'game', 'place'].includes(i.type)) : !!t && !active.some((i) => i.type === t);
+    b.hidden = t === 'archive' ? active.length === visible.length : !!t && !active.some((i) => i.type === t);
     if (b.hidden && t === filter) { filter = ''; document.querySelector('#filters [data-type=""]').setAttribute('aria-pressed', 'true'); b.setAttribute('aria-pressed', 'false'); }
   }
   const query = document.getElementById('search').value.trim().toLocaleLowerCase();
@@ -305,7 +299,7 @@ const editor = document.getElementById('editor'), form = document.getElementById
 function openEditor(item = null, shared = {}) {
   editing = item;
   form.elements.title.value = item?.title ?? shared.title ?? '';
-  form.elements.type.value = item?.type ?? 'product';
+  form.elements.type.value = item?.type ?? 'movie';
   form.elements.url.value = item?.details?.source_url ?? shared.url ?? '';
   form.elements.note.value = item?.details?.note ?? '';
   document.getElementById('editor-title').textContent = item ? 'Изменить карточку' : 'Добавить карточку';
