@@ -118,6 +118,7 @@ if (new URLSearchParams(location.search).has('tv')) {
   <h2 id="editor-title">Добавить</h2>
   <label>Название<input name="title" required maxlength="200"></label>
   <label>Категория<select name="type"><option value="movie">Фильм</option><option value="series">Сериал</option></select></label>
+  <label>Посмотрели сезонов<input name="seen" type="number" min="0" max="99" value="0"></label>
   <label>Ссылка<input name="url" type="url" placeholder="https://"></label>
   <label>Заметка для семьи<input name="note" maxlength="500" placeholder="Например, для дня рождения"></label>
   <div><button type="submit">Сохранить</button> <button type="button" id="cancel-edit">Отмена</button></div>
@@ -194,13 +195,22 @@ function openPick(c, cardButton) {
     facts: [c.media_type === 'tv' ? 'Сериал' : 'Фильм', c.year && `${c.media_type === 'tv' ? 'с ' : ''}${c.year}`, `★ ${c.rating} TMDB`, c.genres?.join(', ')],
     texts: [c.overview || 'Описания нет.'] });
 }
+// Series: «✓ Сезон N» counts one watched season; the last aired one archives the card. Unknown seasons: plain archive.
+const nextSeason = (i) => i.type === 'series' && i.status !== 'archived' && i.seasons > (i.seen_seasons ?? 0) ? (i.seen_seasons ?? 0) + 1 : null;
+const seasonsText = (i) => i.type === 'series' && i.seasons ? `Посмотрели ${i.seen_seasons ?? 0} из ${i.seasons} сез.` : '';
+async function seenSeason(i) {
+  const seen = (i.seen_seasons ?? 0) + 1, status = seen >= i.seasons ? 'archived' : i.status;
+  const { error, count } = await db.from('items').update({ seen_seasons: seen, status }, { count: 'exact' }).eq('id', i.id);
+  if (error || !count) return alert('Изменить карточку может только её автор или владелец семьи');
+  Object.assign(i, { seen_seasons: seen, status }); render();
+}
 // TV: OK on one of the family's own cards — review, description, note, and «Посмотрели» / «Вернуть».
 function openItem(i, article) {
-  const archived = i.status === 'archived';
-  const action = el('button', { textContent: archived ? 'Вернуть' : '✓ Посмотрели',
-    onclick: async () => { details.close(); await changeStatus(i, archived ? 'want' : 'archived'); } });
+  const archived = i.status === 'archived', n = nextSeason(i);
+  const action = el('button', { textContent: archived ? 'Вернуть' : n ? `✓ Сезон ${n} посмотрели` : '✓ Посмотрели',
+    onclick: async () => { details.close(); await (n ? seenSeason(i) : changeStatus(i, archived ? 'want' : 'archived')); } });
   showDetails({ poster: article.querySelector('img')?.src, title: i.title, original: i.original_title, action,
-    facts: [types[i.type] ?? i.type, i.year && `${i.type === 'series' ? 'с ' : ''}${i.year}`, i.tmdb_rating != null && `★ ${Math.round(i.tmdb_rating * 10) / 10} TMDB`, i.details?.genres?.join(', '), i.author?.display_name && `добавил(а) ${i.author.display_name}`],
+    facts: [types[i.type] ?? i.type, i.year && `${i.type === 'series' ? 'с ' : ''}${i.year}`, i.tmdb_rating != null && `★ ${Math.round(i.tmdb_rating * 10) / 10} TMDB`, i.details?.genres?.join(', '), seasonsText(i), i.author?.display_name && `добавил(а) ${i.author.display_name}`],
     texts: [i.ai_review, i.details?.overview, i.details?.note && `Заметка: ${i.details.note}`] });
 }
 function pickCard(c) {
@@ -245,19 +255,22 @@ function render() {
       if (!photoUrls.has(i.photo_path)) photoUrls.set(i.photo_path, db.storage.from('photos').createSignedUrl(i.photo_path, 3600).then(({ data }) => data?.signedUrl));
       photoUrls.get(i.photo_path).then((url) => { if (url) picture.src = url; });
     }
+    const n = nextSeason(i);
+    const action = n ? el('button', { textContent: tv ? `✓ Сезон ${n}` : `✓ Посмотрели сезон ${n}`, onclick: () => seenSeason(i) }) : del;
     const article = el('article', { className: 'card' },
       picture,
       el('div', { className: 'body' },
         el('h2', { textContent: i.title }),
         el('div', { className: 'meta', textContent: tv ? (year + rating).slice(3) : (types[i.type] ?? i.type) + year + rating + author }),
         ...(i.type === 'product' && (i.details?.price || i.details?.store) ? [el('div', { className: 'meta', textContent: [i.details.price && [i.details.price, i.details.currency].filter(Boolean).join(' '), i.details.store].filter(Boolean).join(' · ') })] : []),
+        ...(seasonsText(i) ? [el('div', { className: 'meta', textContent: seasonsText(i) })] : []),
         el('p', { className: 'review', textContent: i.ai_review ?? '' }),
         ...(i.details?.note ? [el('p', { className: 'meta', textContent: i.details.note })] : []),
         ...(i.details?.source_url && /^https?:\/\//i.test(i.details.source_url) ? [el('a', { href: i.details.source_url, textContent: 'Открыть источник', target: '_blank', rel: 'noopener noreferrer' })] : []),
         ...(['movie', 'series'].includes(i.type) ? [el('a', { href: `https://www.youtube.com/results?search_query=${encodeURIComponent(i.title + ' трейлер')}`, textContent: '▶ Найти трейлер', target: '_blank', rel: 'noopener noreferrer' })] : []),
         ...(i.status === 'archived' ? [el('button', { textContent: tv ? 'Вернуть' : 'Восстановить', onclick: () => changeStatus(i, 'want') })] : []),
         ...(!tv && i.status !== 'archived' ? [el('button', { textContent: 'Изменить', onclick: () => openEditor(i) })] : []),
-        ...(tv && i.status === 'archived' ? [] : [del]))); // no permanent delete from a remote
+        ...(tv && i.status === 'archived' ? [] : [action]))); // no permanent delete from a remote
     article.dataset.kind = i.type;
     if (tv) { article.tabIndex = 0; article.onclick = (e) => { if (!e.target.closest('button')) openItem(i, article); }; }
     return article;
@@ -302,6 +315,7 @@ function openEditor(item = null, shared = {}) {
   form.elements.type.value = item?.type ?? 'movie';
   form.elements.url.value = item?.details?.source_url ?? shared.url ?? '';
   form.elements.note.value = item?.details?.note ?? '';
+  form.elements.seen.value = item?.seen_seasons ?? 0;
   document.getElementById('editor-title').textContent = item ? 'Изменить карточку' : 'Добавить карточку';
   editor.showModal();
 }
@@ -323,7 +337,7 @@ form.addEventListener('submit', async (event) => {
   let result;
   if (editing) {
     const changedType = editing.type !== type;
-    const patch = { title, type, details };
+    const patch = { title, type, details, seen_seasons: type === 'series' ? Math.max(0, Number(form.elements.seen.value) || 0) : 0 };
     if (changedType) Object.assign(patch, { poster_url: null, tmdb_rating: null, year: null, original_title: null, external_id: null, external_source: null, ai_review: null });
     result = await db.from('items').update(patch).eq('id', editing.id).select(columns).maybeSingle();
   }
