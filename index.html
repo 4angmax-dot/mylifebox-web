@@ -134,7 +134,7 @@ if (new URLSearchParams(location.search).has('tv')) {
 setTimeout(() => { if (!window.mlbReady) { document.getElementById('list').innerHTML = '<p class="msg">Нет связи. Пробую снова…</p>'; setTimeout(() => location.reload(), 10000); } }, 10000);
 </script>
 <script type="module">
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.120.1';
 const db = createClient(window.MLB_CONFIG.url, window.MLB_CONFIG.key);
 window.mlbReady = true;
 const list = document.getElementById('list');
