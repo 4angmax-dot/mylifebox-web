@@ -197,7 +197,8 @@ function openPick(c, cardButton) {
 }
 // Series: «✓ Сезон N» counts one watched season; the last aired one archives the card. Unknown seasons: plain archive.
 const nextSeason = (i) => i.type === 'series' && i.status !== 'archived' && i.seasons > (i.seen_seasons ?? 0) ? (i.seen_seasons ?? 0) + 1 : null;
-const seasonsText = (i) => i.type === 'series' && i.seasons ? `Посмотрели ${i.seen_seasons ?? 0} из ${i.seasons} сез.` : '';
+// Short on TV: a 7-column card has room for about 15 characters.
+const seasonsText = (i, short = tv) => i.type === 'series' && i.seasons ? (short ? `Сезоны: ${i.seen_seasons ?? 0} из ${i.seasons}` : `Посмотрели ${i.seen_seasons ?? 0} из ${i.seasons} сез.`) : '';
 async function seenSeason(i) {
   const seen = (i.seen_seasons ?? 0) + 1, status = seen >= i.seasons ? 'archived' : i.status;
   const { error, count } = await db.from('items').update({ seen_seasons: seen, status }, { count: 'exact' }).eq('id', i.id);
@@ -210,7 +211,7 @@ function openItem(i, article) {
   const action = el('button', { textContent: archived ? 'Вернуть' : n ? `✓ Сезон ${n} посмотрели` : '✓ Посмотрели',
     onclick: async () => { details.close(); await (n ? seenSeason(i) : changeStatus(i, archived ? 'want' : 'archived')); } });
   showDetails({ poster: article.querySelector('img')?.src, title: i.title, original: i.original_title, action,
-    facts: [types[i.type] ?? i.type, i.year && `${i.type === 'series' ? 'с ' : ''}${i.year}`, i.tmdb_rating != null && `★ ${Math.round(i.tmdb_rating * 10) / 10} TMDB`, i.details?.genres?.join(', '), seasonsText(i), i.author?.display_name && `добавил(а) ${i.author.display_name}`],
+    facts: [types[i.type] ?? i.type, i.year && `${i.type === 'series' ? 'с ' : ''}${i.year}`, i.tmdb_rating != null && `★ ${Math.round(i.tmdb_rating * 10) / 10} TMDB`, i.details?.genres?.join(', '), seasonsText(i, false), i.author?.display_name && `добавил(а) ${i.author.display_name}`],
     texts: [i.ai_review, i.details?.overview, i.details?.note && `Заметка: ${i.details.note}`] });
 }
 function pickCard(c) {
